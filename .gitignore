@@ -1,0 +1,29 @@
+# Dart / Flutter tooling & build outputs
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+**/build/
+**/coverage/
+*.symbols
+*.map.json
+
+# IDEs & OS
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+
+# Local / machine-specific config
+local.properties
+.claude/settings.local.json
+.env
+.env.*
+
+# Release binaries (distributed via GitHub Releases / CI artifacts)
+dist/
+*.apk
+*.aab
+*.ipa

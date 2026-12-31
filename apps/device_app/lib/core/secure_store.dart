@@ -1,0 +1,24 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../data/vault_key_manager.dart';
+
+/// Platform-backed secure storage (Keychain / Android Keystore-backed prefs).
+class SecureKeyValueStore implements KeyValueStore {
+  SecureKeyValueStore([FlutterSecureStorage? storage])
+      : _storage = storage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(encryptedSharedPreferences: true),
+            );
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key: key, value: value);
+
+  @override
+  Future<void> delete(String key) => _storage.delete(key: key);
+}
