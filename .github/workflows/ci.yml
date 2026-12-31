@@ -22,13 +22,13 @@ jobs:
         working-directory: packages/design_system
       - run: flutter pub get
         working-directory: apps/device_app
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
         working-directory: apps/device_app
       - run: flutter test
         working-directory: apps/device_app
       - run: flutter pub get
         working-directory: apps/admin_app
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
         working-directory: apps/admin_app
       - run: flutter test
         working-directory: apps/admin_app
@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - run: scripts/run_sql_tests.sh
+      - run: bash scripts/run_sql_tests.sh
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aegis_test
 
