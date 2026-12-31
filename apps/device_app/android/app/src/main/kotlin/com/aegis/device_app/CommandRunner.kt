@@ -83,7 +83,7 @@ object CommandRunner {
         return (level * 100) / scale
     }
 
-    private fun deviceInfo(ctx: Context): JSONObject {
+    fun deviceInfo(ctx: Context): JSONObject {
         val out = JSONObject()
         out.put("manufacturer", Build.MANUFACTURER)
         out.put("brand", Build.BRAND)

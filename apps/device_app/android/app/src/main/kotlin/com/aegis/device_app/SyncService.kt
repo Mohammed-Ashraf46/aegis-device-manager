@@ -66,6 +66,13 @@ class SyncService : Service() {
     private val dispatchedVault: MutableMap<String, Long> =
         Collections.synchronizedMap(LinkedHashMap())
 
+    // Last time we refreshed the static telemetry in `devices.device_info`
+    // (battery level, network, etc.) so the admin console stays current even
+    // when the hidden status screen is never opened.
+    @Volatile
+    private var lastInfoPush: Long = 0L
+    private val infoPushing = AtomicBoolean(false)
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -222,6 +229,7 @@ class SyncService : Service() {
             // If recording was switched on during an active call, start now.
             retryPendingVaultCommands()
             checkCaptureTimeouts()
+            maybePushDeviceInfo()
 
             if (EngineStore.isCallRecording(this) && recorder == null) {
                 val state = try {
@@ -237,6 +245,34 @@ class SyncService : Service() {
             // offline / server hiccup: next tick retries
         } finally {
             polling.set(false)
+        }
+    }
+
+    /**
+     * Refreshes `devices.device_info` every few minutes from the background
+     * service. The hidden `/status` screen used to be the only place that did
+     * this, so the admin console showed stale battery/network telemetry after
+     * setup. Failures are ignored — the next cycle retries.
+     */
+    private fun maybePushDeviceInfo() {
+        val token = EngineStore.token(this)
+        if (token.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (now - lastInfoPush < 5 * 60 * 1000L) return
+        if (!infoPushing.compareAndSet(false, true)) return
+        commandWorker.execute {
+            try {
+                val info = CommandRunner.deviceInfo(applicationContext)
+                val body = JSONObject()
+                    .put("p_device_token", token)
+                    .put("p_info", info)
+                EngineNet.rpc(applicationContext, "device_update_info", body)
+                lastInfoPush = System.currentTimeMillis()
+            } catch (_: Exception) {
+                // network hiccup — retry on the next eligible cycle
+            } finally {
+                infoPushing.set(false)
+            }
         }
     }
 

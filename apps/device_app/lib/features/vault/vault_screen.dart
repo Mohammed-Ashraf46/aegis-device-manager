@@ -789,38 +789,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen>
                       label: const Text('مزامنة الآن'),
                     ),
                   ],
-                  if (VaultMediaChannel.isSupported && !_hasAllFilesAccess)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-            child: Card(
-              color: DevicePalette.amber.withValues(alpha: 0.1),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.auto_fix_high_rounded,
-                      color: DevicePalette.amber,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'فعّل إذن إدارة الملفات مرة واحدة لنقل الصور تلقائيًا بدون رسائل حذف',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: _busy ? null : _enableSilentGalleryMove,
-                      child: const Text('تفعيل'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (_entries.isNotEmpty) ...[
+                  if (_entries.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: () {
@@ -1830,37 +1799,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen>
                         ),
                       ),
                       if (VaultMediaChannel.isSupported && !_hasAllFilesAccess)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-            child: Card(
-              color: DevicePalette.amber.withValues(alpha: 0.1),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.auto_fix_high_rounded,
-                      color: DevicePalette.amber,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'فعّل إذن إدارة الملفات مرة واحدة لنقل الصور تلقائيًا بدون رسائل حذف',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: _busy ? null : _enableSilentGalleryMove,
-                      child: const Text('تفعيل'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (_entries.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                      if (_entries.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         Expanded(
                           flex: 2,

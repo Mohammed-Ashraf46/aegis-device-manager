@@ -81,6 +81,10 @@ class MainActivity : FlutterActivity() {
                         stopService(Intent(this, SyncService::class.java))
                         result.success(null)
                     }
+                    "clearSession" -> {
+                        EngineStore.clearSession(applicationContext)
+                        result.success(null)
+                    }
                     "requestAllPermissions" -> requestAllPermissions(result)
                     "hasNotificationAccess" -> result.success(hasNotificationAccess())
                     "openNotificationAccess" -> {

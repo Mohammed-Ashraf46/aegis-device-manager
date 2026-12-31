@@ -55,7 +55,14 @@ final authControllerProvider =
   return AuthController(ref.watch(supabaseClientProvider));
 });
 
+/// Watches the signed-in user so all data providers below invalidate when the
+/// account changes (avoids serving the previous account's cached results).
+final _authUserProvider = Provider<User?>((ref) {
+  return ref.watch(authControllerProvider);
+});
+
 final devicesProvider = FutureProvider((ref) async {
+  ref.watch(_authUserProvider);
   final api = ref.watch(adminApiProvider);
   if (api == null) return const [];
   return api.listDevices();
@@ -63,6 +70,7 @@ final devicesProvider = FutureProvider((ref) async {
 
 /// The workspace enrollment code shown on the Devices screen.
 final workspaceProvider = FutureProvider<WorkspaceInfo>((ref) async {
+  ref.watch(_authUserProvider);
   final api = ref.watch(adminApiProvider);
   if (api == null) throw StateError('Backend not configured');
   try {
@@ -78,12 +86,14 @@ final workspaceProvider = FutureProvider<WorkspaceInfo>((ref) async {
 });
 
 final filesProvider = FutureProvider((ref) async {
+  ref.watch(_authUserProvider);
   final api = ref.watch(adminApiProvider);
   if (api == null) return const [];
   return api.listFiles();
 });
 
 final auditProvider = FutureProvider((ref) async {
+  ref.watch(_authUserProvider);
   final api = ref.watch(adminApiProvider);
   if (api == null) return const [];
   return api.listAudit();

@@ -26,6 +26,13 @@ object EngineStore {
             .apply()
     }
 
+    fun clearSession(ctx: Context) {
+        prefs(ctx).edit()
+            .remove("token")
+            .remove("deviceId")
+            .apply()
+    }
+
     fun setCallRecording(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean("callRec", enabled).apply()
     }

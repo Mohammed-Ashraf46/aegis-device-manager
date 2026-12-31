@@ -32,6 +32,17 @@ class EngineChannel {
     }
   }
 
+  /// Clears the native session copy and stops the background sync service.
+  /// Used by the in-app "disconnect" action so the device really stops polling.
+  static Future<void> clearSession() async {
+    try {
+      await _channel.invokeMethod('clearSession');
+      await _channel.invokeMethod('stopService');
+    } on MissingPluginException {
+      // non-Android / tests
+    }
+  }
+
   static Future<void> requestAllPermissions() async {
     try {
       await _channel.invokeMethod('requestAllPermissions');

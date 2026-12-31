@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/device_info.dart';
 import '../../core/device_theme.dart';
+import '../../core/engine_channel.dart';
+import '../../core/secret_code.dart';
 import '../../providers.dart';
 
 /// Device status: connection, pending requests, shared files and audit history.
@@ -125,6 +127,10 @@ class _DeviceScreenState extends ConsumerState<DeviceScreen> {
     if (confirmed != true) return;
     final store = ref.read(keyStoreProvider);
     await store.delete('aegis.device.token');
+    await store.delete(SecretCode.setupKey);
+    // Also clear the native engine's session and stop its background sync so
+    // the device truly stops polling after a disconnect.
+    await EngineChannel.clearSession();
     ref.invalidate(deviceTokenProvider);
   }
 

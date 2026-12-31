@@ -11,7 +11,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 class DeviceInfoCollector {
   static Future<Map<String, dynamic>> collect() async {
     final info = <String, dynamic>{
-      'app_version': '0.1.0',
+      'app_version': '0.2.0',
       'platform': Platform.operatingSystem,
       'collected_at': DateTime.now().toUtc().toIso8601String(),
     };
