@@ -5,6 +5,7 @@ import 'package:aegis_domain/aegis_domain.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../providers.dart';
 import '../../theme/admin_palette.dart';
@@ -251,11 +252,27 @@ class _FileTile extends ConsumerWidget {
     if (api == null) return;
     try {
       final bytes = await api.downloadFile(file);
+      final fileName = file.displayName ?? 'file.bin';
+      if (Platform.isIOS) {
+        final dir = await Directory.systemTemp.createTemp('aegis_dl_');
+        final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+        final out = File('${dir.path}/$safe');
+        await out.writeAsBytes(bytes, flush: true);
+        final box = context.mounted ? context.findRenderObject() as RenderBox? : null;
+        final origin = box != null && box.hasSize
+            ? (box.localToGlobal(Offset.zero) & box.size)
+            : const Rect.fromLTWH(0, 0, 1, 1);
+        await Share.shareXFiles([XFile(out.path)], sharePositionOrigin: origin);
+        return;
+      }
       final target = await FilePicker.platform.saveFile(
-        fileName: file.displayName ?? 'file.bin',
+        fileName: fileName,
+        bytes: bytes,
       );
       if (target == null) return;
-      await File(target).writeAsBytes(bytes, flush: true);
+      if (!Platform.isAndroid) {
+        await File(target).writeAsBytes(bytes, flush: true);
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('File saved')),

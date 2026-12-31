@@ -28,7 +28,10 @@ The repository evolved through **three distinct phases**, and older docs (`READM
 
 ```text
 aegis_device_manager/
-├── .github/workflows/ci.yml              # GitHub Actions CI: analyze, unit/widget tests, Postgres 16 SQL tests, APK builds
+├── .github/workflows/
+│   ├── ci.yml                            # GitHub Actions CI: analyze, unit/widget tests, Postgres 16 SQL tests, Android & iOS builds
+│   └── release.yml                       # Builds & publishes Aegis-Admin.apk + Aegis-Admin-unsigned.ipa on v* tags
+├── .gitignore                            # Root gitignore (.dart_tool, build, dist, local.properties, etc.)
 ├── .claude/settings.local.json           # Local Claude CLI permissions
 ├── README.md                             # Project overview (partially outdated vs Round 2/3)
 ├── AI_PROJECT_GUIDE.md                   # This file
@@ -75,7 +78,8 @@ aegis_device_manager/
 │   │   ├── 20261226090000_device_sessions.sql # device_sessions, accept_enrollment_v2, device_transition_request, heartbeat_device_token, append-only triggers, 500MB quota & sha256 check
 │   │   ├── 20261226100000_auto_enroll.sql     # workspaces, devices.device_info, ensure_workspace, rotate_workspace_code, auto_enroll, anon token RPCs
 │   │   ├── 20261227090000_remote_commands.sql # commands table + create_command, cancel_command, device_poll_commands, device_push_command_result, device_push_event
-│   │   └── 20261228090000_screen_vault_commands.sql # Expands create_command whitelist with screenshot, screen_share, vault_files
+│   │   ├── 20261228090000_screen_vault_commands.sql # Expands create_command whitelist with screenshot, screen_share, vault_files
+│   │   └── 20261231090000_app_updates.sql           # app_releases table, get_latest_app_release() RPC, public app-updates bucket
 │   └── tests/
 │       ├── harness.sql                   # Local auth/storage/role stand-in for plain Postgres testing
 │       └── rls_test.sql                  # 16-section security, RLS, state machine & auto-enroll test suite
@@ -142,7 +146,9 @@ aegis_device_manager/
 │       │   ├── main.dart                 # Initializes Supabase
 │       │   ├── app.dart                  # AdminApp (LTR, dark Red Cyberpunk theme, AmbientBackground), GoRouter (/, /device/:id)
 │       │   ├── providers.dart            # supabaseClientProvider, adminApiProvider, authControllerProvider, devices/workspace/files/audit providers
-│       │   ├── core/config.dart          # AdminConfig (--dart-define SUPABASE_URL, SUPABASE_ANON_KEY, ENROLL_CODE)
+│       │   ├── core/
+│       │   │   ├── app_updater.dart      # Dual-source OTA updater (Supabase get_latest_app_release + GitHub Releases)
+│       │   │   └── config.dart           # AdminConfig (--dart-define SUPABASE_URL, SUPABASE_ANON_KEY, ENROLL_CODE, GITHUB_REPO)
 │       │   ├── data/
 │       │   │   ├── admin_api.dart        # AdminApi (authenticated RPCs, Storage upload/download/delete, __aegis_op carrier packing)
 │       │   │   └── remote_command.dart   # RemoteCommand model, kCommands (17 specs), commandLabel()
@@ -153,7 +159,8 @@ aegis_device_manager/
 │       │   │   └── glass.dart            # GlassPanel + FadeSlideIn
 │       │   ├── widgets/
 │       │   │   ├── admin_widgets.dart    # AdminStatusChip, AdminTone, AdminSectionCard, AdminMetricTile, AdminStatePlaceholder, AdminLoadingBlock, AdminBannerNote
-│       │   │   └── decorative_terminal.dart # DecorativeTerminal (cosmetic only) + ScanlineOverlay
+│       │   │   ├── decorative_terminal.dart # DecorativeTerminal (cosmetic only) + ScanlineOverlay
+│       │   │   └── update_dialog.dart    # In-app OTA update popup with live download progress bar & APK/iOS install flow
 │       │   └── features/
 │       │       ├── auth/login_screen.dart          # Sign-in / Sign-up (maps bare username -> <username>@aegis.app)
 │       │       ├── shell/home_shell.dart           # Responsive sidebar (>=840px) or drawer + bottom nav (Devices, Shared Files, Activity)
@@ -162,14 +169,16 @@ aegis_device_manager/
 │       │       ├── commands/command_result_screen.dart # 2.5s auto-refresh while pending; specialized viewers per command type + aegis/player audio + share_plus
 │       │       ├── files/files_screen.dart         # Shared files list, upload to selected device, download via FilePicker.saveFile, delete
 │       │       └── activity/activity_screen.dart   # Global audit_events stream
+│       ├── ios/                          # iOS platform runner (Info.plist, AppDelegate.swift with aegis/player & aegis/updater)
 │       ├── android/
 │       │   ├── build.gradle.kts          # Pins subprojects to compileSdk 36 & NDK 28.2.13676358
 │       │   └── app/
 │       │       ├── build.gradle.kts      # applicationId com.aegis.admin_app, Java 17, NDK 28.2.13676358
 │       │       └── src/main/
-│       │           ├── AndroidManifest.xml # Label "Aegis Admin", INTERNET + ACCESS_NETWORK_STATE only
-│       │           └── kotlin/com/aegis/admin_app/MainActivity.kt # MethodChannel('aegis/player') for MediaPlayer base64 m4a playback
-│       └── test/login_screen_test.dart   # 2 widget tests
+│       │           ├── AndroidManifest.xml # Label "Aegis Admin", INTERNET, ACCESS_NETWORK_STATE, REQUEST_INSTALL_PACKAGES + FileProvider
+│       │           ├── res/xml/file_paths.xml # FileProvider cache/updates path for APK OTA install
+│       │           └── kotlin/com/aegis/admin_app/MainActivity.kt # MethodChannels: aegis/player (MediaPlayer) + aegis/updater (APK install)
+│       └── test/                         # login_screen_test.dart, app_updater_test.dart
 ```
 
 ---

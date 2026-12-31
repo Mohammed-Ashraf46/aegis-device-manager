@@ -1527,7 +1527,14 @@ class _CommandResultScreenState extends State<CommandResultScreen> {
       final safeName = name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
       final file = File('${dir.path}/$safeName');
       await file.writeAsBytes(bytes);
-      await Share.shareXFiles([XFile(file.path)]);
+      final box = mounted ? context.findRenderObject() as RenderBox? : null;
+      final origin = box != null && box.hasSize
+          ? (box.localToGlobal(Offset.zero) & box.size)
+          : const Rect.fromLTWH(0, 0, 1, 1);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: mime)],
+        sharePositionOrigin: origin,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

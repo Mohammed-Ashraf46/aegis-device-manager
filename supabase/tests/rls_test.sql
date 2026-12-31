@@ -656,5 +656,37 @@ begin
   end if;
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- 17. app_releases: readable by clients, writable only by service_role/owner
+-- ---------------------------------------------------------------------------
+reset role;
+insert into public.app_releases
+  (app_id, platform, version_name, build_number, download_url, release_notes, mandatory)
+values
+  ('admin_app', 'android', '0.3.0', 3, 'https://example.test/admin.apk', 'OTA test', false),
+  ('admin_app', 'ios', '0.3.0', 3, 'https://example.test/admin.ipa', 'iOS OTA test', true)
+on conflict (app_id, platform, build_number) do nothing;
+
+set role authenticated;
+
+do $$
+declare
+  v_row record;
+begin
+  select * into v_row from public.get_latest_app_release('admin_app', 'android');
+  if v_row.version_name <> '0.3.0' or v_row.build_number <> 3 then
+    raise exception 'FAIL 17a: get_latest_app_release returned unexpected row';
+  end if;
+
+  begin
+    insert into public.app_releases
+      (app_id, platform, version_name, build_number, download_url)
+    values ('admin_app', 'android', '9.9.9', 99, 'https://evil.test/fake.apk');
+    raise exception 'FAIL 17b: authenticated client inserted into app_releases';
+  exception when insufficient_privilege then
+    null;
+  end;
+end $$;
+
 reset role;
 \echo 'RLS_TEST_OK'

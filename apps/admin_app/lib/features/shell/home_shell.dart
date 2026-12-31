@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_updater.dart';
 import '../../providers.dart';
 import '../../theme/admin_palette.dart';
 import '../../widgets/admin_widgets.dart';
+import '../../widgets/update_dialog.dart';
 import '../activity/activity_screen.dart';
 import '../devices/devices_screen.dart';
 import '../files/files_screen.dart';
@@ -18,6 +20,58 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
   final Set<int> _visited = {0};
+  final AppUpdater _updater = AppUpdater();
+  bool _checkingUpdates = false;
+  String? _versionLabel;
+
+  @override
+  void initState() {
+    super.initState();
+    _initVersionAndCheckUpdates();
+  }
+
+  Future<void> _initVersionAndCheckUpdates() async {
+    final current = await _updater.getCurrentVersion();
+    if (mounted) {
+      setState(() => _versionLabel = 'v${current.versionName}');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return;
+    await _checkForUpdates(manual: false);
+  }
+
+  Future<void> _checkForUpdates({bool manual = true}) async {
+    if (_checkingUpdates) return;
+    setState(() => _checkingUpdates = true);
+    try {
+      final client = ref.read(supabaseClientProvider);
+      final current = await _updater.getCurrentVersion();
+      final release = await _updater.checkForUpdate(supabase: client);
+      if (!mounted) return;
+      if (release != null) {
+        await showAppUpdateDialog(
+          context,
+          release: release,
+          current: current,
+          updater: _updater,
+        );
+      } else if (manual) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Aegis Admin v${current.versionName} is up to date.'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (manual && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not check for updates.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdates = false);
+    }
+  }
 
   static const List<_NavDestination> _destinations = [
     _NavDestination(
@@ -132,6 +186,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   destinations: _destinations,
                   currentIndex: _index,
                   onSelect: _select,
+                  onCheckUpdates: () => _checkForUpdates(manual: true),
+                  checkingUpdates: _checkingUpdates,
+                  versionLabel: _versionLabel,
                   onSignOut: _confirmSignOut,
                 ),
                 Expanded(
@@ -161,6 +218,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             destinations: _destinations,
             currentIndex: _index,
             onSelect: _select,
+            onCheckUpdates: () => _checkForUpdates(manual: true),
+            checkingUpdates: _checkingUpdates,
+            versionLabel: _versionLabel,
             onSignOut: _confirmSignOut,
           ),
           body: body,
@@ -292,12 +352,18 @@ class _SidebarPanel extends StatelessWidget {
     required this.destinations,
     required this.currentIndex,
     required this.onSelect,
+    required this.onCheckUpdates,
+    required this.checkingUpdates,
+    required this.versionLabel,
     required this.onSignOut,
   });
 
   final List<_NavDestination> destinations;
   final int currentIndex;
   final ValueChanged<int> onSelect;
+  final VoidCallback onCheckUpdates;
+  final bool checkingUpdates;
+  final String? versionLabel;
   final VoidCallback onSignOut;
 
   @override
@@ -342,6 +408,11 @@ class _SidebarPanel extends StatelessWidget {
               ),
             const Spacer(),
             const Divider(height: 1),
+            _UpdateTile(
+              checking: checkingUpdates,
+              versionLabel: versionLabel,
+              onTap: onCheckUpdates,
+            ),
             _SignOutTile(onTap: onSignOut),
             const SizedBox(height: 8),
           ],
@@ -356,12 +427,18 @@ class _ConsoleDrawer extends StatelessWidget {
     required this.destinations,
     required this.currentIndex,
     required this.onSelect,
+    required this.onCheckUpdates,
+    required this.checkingUpdates,
+    required this.versionLabel,
     required this.onSignOut,
   });
 
   final List<_NavDestination> destinations;
   final int currentIndex;
   final ValueChanged<int> onSelect;
+  final VoidCallback onCheckUpdates;
+  final bool checkingUpdates;
+  final String? versionLabel;
   final VoidCallback onSignOut;
 
   @override
@@ -393,6 +470,14 @@ class _ConsoleDrawer extends StatelessWidget {
               ),
             const Spacer(),
             const Divider(height: 1),
+            _UpdateTile(
+              checking: checkingUpdates,
+              versionLabel: versionLabel,
+              onTap: () {
+                Navigator.pop(context);
+                onCheckUpdates();
+              },
+            ),
             _SignOutTile(
               onTap: () {
                 Navigator.pop(context);
@@ -527,6 +612,74 @@ class _NavTile extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UpdateTile extends StatelessWidget {
+  const _UpdateTile({
+    required this.checking,
+    required this.versionLabel,
+    required this.onTap,
+  });
+
+  final bool checking;
+  final String? versionLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: checking ? null : onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                if (checking)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AdminPalette.cyan,
+                    ),
+                  )
+                else
+                  const Icon(
+                    Icons.system_update_outlined,
+                    color: AdminPalette.cyan,
+                    size: 20,
+                  ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Check Updates',
+                    style: TextStyle(
+                      color: AdminPalette.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                if (versionLabel != null)
+                  Text(
+                    versionLabel!,
+                    style: AdminMono.code(
+                      context,
+                      color: AdminPalette.textMuted,
+                      size: 11,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),

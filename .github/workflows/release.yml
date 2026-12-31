@@ -1,0 +1,118 @@
+name: Release Admin App (Android + iOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.3.0+3)"
+        required: true
+      notes:
+        description: "Release changelog shown in the in-app update dialog"
+        required: false
+        default: "Bug fixes and improvements."
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+      - name: Compute build version
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          CLEAN="${TAG#v}"
+          NAME="${CLEAN%%+*}"
+          if [[ "$CLEAN" == *"+"* ]]; then
+            NUM="${CLEAN##*+}"
+          else
+            NUM="${{ github.run_number }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "number=$NUM" >> "$GITHUB_OUTPUT"
+      - name: Build Aegis Admin APK
+        working-directory: apps/admin_app
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.ver.outputs.name }}" \
+            --build-number="${{ steps.ver.outputs.number }}" \
+            --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+            --dart-define=ENROLL_CODE="${{ secrets.ENROLL_CODE }}"
+          cp build/app/outputs/flutter-apk/app-release.apk ../../Aegis-Admin.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: Aegis-Admin.apk
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+      - name: Compute build version
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          CLEAN="${TAG#v}"
+          NAME="${CLEAN%%+*}"
+          if [[ "$CLEAN" == *"+"* ]]; then
+            NUM="${CLEAN##*+}"
+          else
+            NUM="${{ github.run_number }}"
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "number=$NUM" >> "$GITHUB_OUTPUT"
+      - name: Build Aegis Admin iOS (unsigned IPA)
+        working-directory: apps/admin_app
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name="${{ steps.ver.outputs.name }}" \
+            --build-number="${{ steps.ver.outputs.number }}" \
+            --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+            --dart-define=ENROLL_CODE="${{ secrets.ENROLL_CODE }}"
+          mkdir -p ../../dist_ios/Payload
+          cp -R build/ios/iphoneos/Runner.app ../../dist_ios/Payload/
+          cd ../../dist_ios && zip -r ../Aegis-Admin-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: Aegis-Admin-unsigned.ipa
+
+  publish-release:
+    needs: [build-android, build-ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          NOTES="${{ github.event.inputs.notes || 'New update for Aegis Admin.' }}"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/Aegis-Admin.apk artifacts/Aegis-Admin-unsigned.ipa --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" artifacts/Aegis-Admin.apk artifacts/Aegis-Admin-unsigned.ipa --title "Aegis Admin $TAG" --notes "$NOTES" --repo "${{ github.repository }}"
+          fi
