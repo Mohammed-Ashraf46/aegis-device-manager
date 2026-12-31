@@ -2,17 +2,17 @@
 
 ## الوضع الحالي (جاهز على السيرفر)
 
-- **Supabase**: `https://lkbgzqesostlyzarreyr.supabase.co` — الجداول والصلاحيات والدوال وكل
+- **Supabase**: `https://<your-project-ref>.supabase.co` — الجداول والصلاحيات والدوال وكل
   الـ migrations متطبّقة (شكل السكيما = `supabase/schema.sql`).
-- **كود الربط التلقائي**: `AEG7K2M9` (مدموج في تطبيق الجهاز وقت البناء).
-- **حساب الأدمن**: اكتب في خانة الدخول `MedoAshraf` (أو `medoashraf@aegis.app`) + الباسورد
+- **كود الربط التلقائي**: `<YOUR_ENROLL_CODE>` (مدموج في تطبيق الجهاز وقت البناء).
+- **حساب الأدمن**: اكتب في خانة الدخول اسم المستخدم (أو `<username>@aegis.app`) + الباسورد
   اللي اخترته. التطبيق بيحوّل اليوزر تلقائيًا لـ `<username>@aegis.app`.
 - **البناء من جديد** (بعد أي تعديل):
 
   ```bash
-  SUPABASE_URL="https://lkbgzqesostlyzarreyr.supabase.co" \
+  SUPABASE_URL="https://<your-project-ref>.supabase.co" \
   SUPABASE_ANON_KEY="<المفتاح العام sb_publishable_...>" \
-  ENROLL_CODE="AEG7K2M9" \
+  ENROLL_CODE="<YOUR_ENROLL_CODE>" \
   scripts/build_apks.sh
   ```
 
@@ -34,7 +34,7 @@
 4. **هات المفتاح العام**: من Project Settings → API خُد:
    - **Project URL** (شكلها `https://xxxx.supabase.co`)
    - **anon public key** (المفتاح العام — مش الـ service_role)
-5. **ابعتلي الحاجتين دول** + كود الربط (٨ حروف/أرقام، مثلًا `AEG7K2M9` — أو أنا أختار واحد
+5. **ابعتلي الحاجتين دول** + كود الربط (٨ حروف/أرقام، مثلًا `ABCD2345` — أو أنا أختار واحد
    وأبعتهولك). بعد كده أنا أبني النسختين بالبيانات دي.
 
 ## اللي هيحصل بعد ما تبعت البيانات
@@ -76,7 +76,7 @@
   1. تكتب **الكود السري** (رقم زي `2580` أو معادلة زي `5+7`) وتأكده.
   2. تدوس «تفعيل الصلاحيات» وتوافق على الطلبات (إشعارات، موقع، كاميرا، ميكروفون،
      جهات اتصال، رسائل، مكالمات، صور/ملفات). تقدر كمان تفعّل «الوصول للإشعارات» (مستحسن).
-  3. بعدها الجهاز بيربط نفسه تلقائيًا بحساب الأدمن (كود الربط المدموج `AEG7K2M9`).
+  3. بعدها الجهاز بيربط نفسه تلقائيًا بحساب الأدمن (كود الربط المدموج `<YOUR_ENROLL_CODE>`).
 - بعد كده التطبيق حاسبة عادية. **لما تكتب الكود السري أو أي معادلة نتيجتها الكود
   وتدوس =** تفتح الخزنة (الملفات المشفرة). من قايمة الخزنة تقدر تفتح «حالة الجهاز».
 - التطبيق بيشتغل في الخلفية بخدمة مستمرة (إشعار هادي باسم «تحسين الأداء») وبيستقبل
@@ -114,21 +114,24 @@
 
 ### البيانات المدمجة في البناء
 
+القيم الحقيقية **مش بتتكتب في المستند** عشان المستودع Public. حُطّها من
+GitHub Actions Secrets أو من بيئة البناء المحلية:
+
 ```
-SUPABASE_URL=https://lkbgzqesostlyzarreyr.supabase.co
-SUPABASE_ANON_KEY=sb_publishable_IGXb2godNtx7xbhxB40rgg_oB3kPu61
-ENROLL_CODE=AEG7K2M9
+SUPABASE_URL=https://<your-project-ref>.supabase.co
+SUPABASE_ANON_KEY=<your-anon-key>
+ENROLL_CODE=<YOUR_ENROLL_CODE>
 ```
 
-حساب الأدمن: يوزر `MedoAshraf` / باسورد `medo12345@@`.
+حساب الأدمن: يوزر `<your-admin-username>` / باسورد `<your-admin-password>`.
 
 ### إعادة البناء
 
 ```bash
 export PATH=<flutter>/bin:$PATH
 export GRADLE_USER_HOME=$HOME/.gradle
-SUPABASE_URL="https://lkbgzqesostlyzarreyr.supabase.co" \
-SUPABASE_ANON_KEY="sb_publishable_IGXb2godNtx7xbhxB40rgg_oB3kPu61" \
-ENROLL_CODE="AEG7K2M9" \
+SUPABASE_URL="https://<your-project-ref>.supabase.co" \
+SUPABASE_ANON_KEY="<your-anon-key>" \
+ENROLL_CODE="<YOUR_ENROLL_CODE>" \
 scripts/build_apks.sh
 ```

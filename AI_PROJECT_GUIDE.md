@@ -199,7 +199,7 @@ Neither app reads runtime config files; all backend configuration is injected vi
 |---|---|---|
 | `SUPABASE_URL` | Both | Supabase project URL (`https://<ref>.supabase.co`) |
 | `SUPABASE_ANON_KEY` | Both | Supabase public anon/publishable key (**never** embed `service_role`) |
-| `ENROLL_CODE` | Both | 8-char uppercase alphanumeric workspace code (e.g. `AEG7K2M9`). `admin_app` tries to claim it on first `ensure_workspace`; `device_app` uses it for `auto_enroll`. |
+| `ENROLL_CODE` | Both | 8-char uppercase alphanumeric workspace code (e.g. `ABCD2345`, never commit the real one). `admin_app` tries to claim it on first `ensure_workspace`; `device_app` uses it for `auto_enroll`. |
 | `ENABLE_SCREEN_SHARE` | `device_app` | Boolean (default `false`) gating the legacy `/support` `SupportSessionScreen` prototype. Does **not** gate the `screenshot`/`screen_share` remote commands. |
 
 ### Commands
@@ -345,8 +345,8 @@ Every exposed table has **Row Level Security (RLS) enabled**. Clients never writ
 #### MethodChannel Contracts
 | Channel | Direction | Methods & Purpose |
 |---|---|---|
-| `aegis/engine` | Dart -> `MainActivity.kt` | `saveSession({token, deviceId, url, key})`, `startService`, `stopService`, `requestAllPermissions`, `hasNotificationAccess`, `openNotificationAccess`, `canDrawOverlays`, `openOverlaySettings`, `hasOverlayAccess`, `requestOverlayAccess`, `warmUpScreenCapture` |
-| `aegis/vault` | `SyncService.kt` -> `VaultCommandHandler.dart` | `vaultCommand({command_id, params})` — lists Drift entries, decrypts items (`<= 256 KB` each, `<= 900 KB` total inline base64), calls `device_push_command_result`; falls back to metadata-only on RPC error |
+| `aegis/engine` | Dart -> `MainActivity.kt` | `saveSession({token, deviceId, url, key})`, `startService`, `stopService`, `clearSession`, `requestAllPermissions`, `hasNotificationAccess`, `openNotificationAccess`, `canDrawOverlays`, `openOverlaySettings`, `hasOverlayAccess`, `requestOverlayAccess`, `warmUpScreenCapture`, `saveVaultKey` |
+| `aegis/vault` | `SyncService.kt` -> `VaultCommandHandler.dart` | `vaultCommand({command_id, params})` — lists Drift entries, decrypts items (`<= 3.5 MB` each, `<= 5 MB` total inline base64) or a single file via `vault_file` (`<= 12 MB`), calls `device_push_command_result`; falls back to metadata-only on RPC error |
 | `aegis/vault_media` | `VaultMediaChannel.dart` <-> `VaultMediaBridge.kt` | `hasAllFilesAccess`, `requestAllFilesAccess`, `pickAndStage`, `deleteOriginals`, `cleanupPaths`, `pickBackupFolder`, `hasTreePermission`, `syncToBackupTree`, `stageBackupFromTree`, `generateThumbnail`, `playTempVideo`, `saveBatchToGallery`, `exportBatchToTree` |
 | `com.aegis.device/screen_share` | `ScreenShareChannel.dart` <-> `MainActivity.kt` | `isSupported`, `requestConsent`, `stop` (legacy prototype for `/support`) |
 
@@ -356,7 +356,7 @@ Every exposed table has **Row Level Security (RLS) enabled**. Clients never writ
 - Polls `EngineNet.rpc(ctx, "device_poll_commands", {"p_device_token": token})` every **8 seconds**.
 - Routing per polled command (`__aegis_op` overrides `type` if present):
   - **`screenshot` / `screen_share`**: Launches transparent `ScreenCaptureActivity` (with fallback `CAPTURE_CHANNEL_ID` notification if overlay permission is missing). `pendingCapture` has a **75s watchdog** (`checkCaptureTimeouts`). `ScreenCaptureActivity` checks cached consent (`CONSENT_CACHE_MS = 10 min`) or launches the Android system **`MediaProjection` Screen Capture Consent Dialog** (`com.android.systemui.media.MediaProjectionPermissionActivity` via `MediaProjectionManager.createScreenCaptureIntent()` — shown as *"Start recording or casting with الحاسبة?"*), promotes `SyncService` to `FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION` on Android 14+, hands `MediaProjection` to `SyncService.executeProjectionCapture`, and finishes immediately with non-blocking window flags. `ScreenCaptureBridge` creates a scaled `VirtualDisplay` (`1280px` max for `screenshot`, `800px` for `screen_share`) + `ImageReader`, capturing 1 JPEG (`quality=78`) or a burst of `4..12` frames (`duration_seconds` `3..20`, `1000ms` interval, `quality=62`, capped at `850 KB` total base64).
-  - **`vault_files`**: If `AegisEngineHolder.engine` is alive and executing Dart, dispatches `vaultCommand` to `VaultCommandHandler.dart` (15s watchdog `dispatchedVault`). If Flutter UI is closed/detached or times out, `SyncService.fallbackVaultMetadata()` reads `filesDir/aegis_local.sqlite` (`vault_files` table) directly in Kotlin and returns metadata-only (`vault_ready: false`, `inline: false`).
+  - **`vault_files` / `vault_file`**: If `AegisEngineHolder.engine` is alive and executing Dart, dispatches `vaultCommand` to `VaultCommandHandler.dart` (15s watchdog `dispatchedVault`). If Flutter UI is closed/detached or times out, `SyncService.fallbackVaultMetadata()` reads `filesDir/aegis_local.sqlite` (`vault_files` table) directly in Kotlin and decrypts `.aegv` v1/v2 containers natively via `VaultDecryptor.kt` (key from `EngineStore.vaultKey` or the legacy `EncryptedSharedPreferences("FlutterSecureStorage")` entry) so contents still come back with `vault_ready: true`. A `vault_file` command with `{name, checksum}` returns just that file (up to 12 MB) for the admin's on-demand fetch of large files.
   - **All other 14 commands**: Dispatched to 2-thread `commandWorker` (`CommandRunner.execute()`):
     - `ping`: `{pong, time, battery, call_recording}`
     - `device_info`: manufacturer, brand, model, device, android_version, sdk_int, battery_level, charging, RAM total/free MB, storage total/free MB, screen width/height/density, carrier, sim_country, wifi_ssid, ip, network (`wifi|mobile|ethernet|other|none`), uptime_seconds, locale, collected_at.
@@ -396,7 +396,7 @@ Every exposed table has **Row Level Security (RLS) enabled**. Clients never writ
   5. Shared Files & Audit Trail (latest 30).
 - **`CommandResultScreen`**:
   - Polls `getCommand(_command.id)` every **2.5 seconds** while `pending`/`running`, or fetches full row once if opened with lightweight metadata (`result == null`, `status == 'done'`). Supports `Cancel` (`cancelCommand`).
-  - Specialized viewers: lazy lists (`contacts`, `sms`, `call_log`, `apps`, `files`, `notifications`), key-value (`device_info`), copyable coordinates (`location`), 3-col base64 thumbnail grid (`photos`), selectable text (`clipboard`), native audio playback (`record_mic`, `call_recording` via `MethodChannel('aegis/player')` -> `MainActivity.kt` `MediaPlayer`), single zoomable screenshot + `Share.shareXFiles` (`screenshot`), auto-playing frame carousel + timeline strip (`screen_share`), and Grid/List browser + swipeable `PageView` bottom sheet preview + download for `vault_files`.
+  - Specialized viewers: lazy lists (`contacts`, `sms`, `call_log`, `apps`, `files`, `notifications`), key-value (`device_info`), copyable coordinates (`location`), 3-col base64 thumbnail grid (`photos`), selectable text (`clipboard`), native audio playback (`record_mic`, `call_recording` via `MethodChannel('aegis/player')` -> `MainActivity.kt` `MediaPlayer` on Android / `AVAudioPlayer` on iOS), single zoomable screenshot + `Share.shareXFiles` (`screenshot`), auto-playing frame carousel + timeline strip (`screen_share`), and a **tabbed vault browser** (All / Images / Videos / Audio / Docs) with image zoom, in-app video playback (`video_player`), audio playback, text preview, Download for every file, and on-demand `vault_file` loading (with polling) for files above the inline cap.
 - **`FilesScreen` & `ActivityScreen`**: Upload file (`FilePicker` -> Storage `shared-files/<device_id>/<uuid>_<name>` -> `register_shared_file`), download (`Storage.download` -> `FilePicker.saveFile`), delete (`Storage.remove` + `shared_files.delete`), and global `audit_events` stream.
 
 ### 7.4 Carrier Compatibility Trick (`__aegis_op`)
@@ -432,26 +432,20 @@ Admin CommandResultScreen (every 2.5s) -> getCommand(id) -> renders typed viewer
 
 The following issues were identified through a full inspection of every source file in the repository:
 
-### Critical / High-Impact Bugs
-1. **Unbounded `Row` Layout Overflow/Crash in `VaultScreen` when `MANAGE_EXTERNAL_STORAGE` is not granted (`apps/device_app/lib/features/vault/vault_screen.dart` lines 786–819 & 1929–1961):**
-   - Two stray copies of `if (VaultMediaChannel.isSupported && !_hasAllFilesAccess) Padding(...)` were accidentally pasted inside a `Column` in `_openBackupSheet()` (lines 786–819, causing an awkward mid-list banner inside the backup sheet) AND **inside a `Row`** in `_unlockedView()` (lines 1929–1961, right between `Expanded('إضافة ملفات')` and `if (_entries.isNotEmpty) ...`). Because the `Card` inside that `Row` contains an `Expanded(child: Text(...))` without being wrapped in `Expanded`/`Flexible` itself, Flutter on Android will throw an unbounded-width `RenderFlex` layout error whenever `_hasAllFilesAccess == false`. (Unit/widget tests on Windows didn't catch this because `VaultMediaChannel.isSupported` returns `false` on non-Android.) The third copy at lines 1983–2015 is the intended position below the header card.
-2. **Stale `device_info` in `devices` table (`apps/device_app`):**
-   - `HomeShell` (`features/shell/home_shell.dart`, which ran a 60s heartbeat + `device_update_info`) is no longer mounted in `app.dart`. `SyncService` keeps `devices.last_seen_at` fresh every 8s via `device_poll_commands`, **but never updates `devices.device_info`** (battery level, etc.) after initial setup unless the user manually visits `/status` and taps "تحديث الآن".
-3. **Incomplete Disconnect in `DeviceScreen._disconnect()` (`apps/device_app/lib/features/device/device_screen.dart` lines 105–133):**
-   - Deletes `'aegis.device.token'` from `FlutterSecureStorage`, but does **not** clear `EngineStore` (`SharedPreferences`), does **not** call `EngineChannel.stopService()`, and does **not** delete `SecretCode.setupKey`. The background `SyncService` continues polling until killed or revoked server-side.
-4. **Vault Accessible Key Gaps (`apps/device_app/lib/data/vault_key_manager.dart`):**
-   - `wipe()` deletes `wrappedKey`, `salt`, and `kdfIterations`, **forgetting `_kAccessible` (`aegis.vault.accessKey`)**.
-   - `importWrappedKeyBundle()` (used on backup restore) does **not** call `storeAccessibleKey(key)`, meaning background `vault_files` commands won't decrypt restored entries until the user locks and unlocks the vault once with their PIN.
+### Critical / High-Impact Bugs — ✅ all fixed (2026-12-31)
+1. **Unbounded `Row` Layout Overflow/Crash in `VaultScreen` when `MANAGE_EXTERNAL_STORAGE` is not granted** — ✅ removed both stray copies of the `_hasAllFilesAccess` banner (the one inside `_openBackupSheet()` and the one inside the `Row` in `_unlockedView()`); the intended copy below the header card is kept.
+2. **Stale `device_info` in `devices` table** — ✅ `SyncService.maybePushDeviceInfo()` now refreshes `device_update_info` (battery/network/etc.) every ~5 minutes in the background.
+3. **Incomplete Disconnect in `DeviceScreen._disconnect()`** — ✅ now clears `SecretCode.setupKey` too, calls `EngineChannel.clearSession()` (clears `EngineStore` via `clearSession` and stops the sync service).
+4. **Vault Accessible Key Gaps** — ✅ `wipe()` deletes `_kAccessible` and clears the native copy; `importWrappedKeyBundle()` calls `storeAccessibleKey(key)`; `storeAccessibleKey` also mirrors the key to `EngineStore.vaultKey` so the native background engine can decrypt.
 
 ### Medium / Minor Issues & Drift
 5. **Documentation vs. Code Drift:**
-   - `README.md` states `VaultCommandHandler` inlines decrypted bytes `(≤ 8 MB each)` and that "Only `screen_share` has a device-side handler" / "no silent capture". In reality, `VaultCommandHandler` caps inline files at **256 KB per file / 900 KB total**, and 17 remote commands (14 silent + 3 screen/vault) are implemented.
-   - `docs/adr/0006` states "No `MANAGE_EXTERNAL_STORAGE`", whereas `AndroidManifest.xml` and `VaultMediaBridge.kt` actively request and use `MANAGE_EXTERNAL_STORAGE`.
-   - `DeviceInfoCollector.collect()` hardcodes `'app_version': '0.1.0'` while both `pubspec.yaml` files are `0.2.0+2`.
-6. **Exposed Live Credentials in Docs (`docs/SETUP_AR.md`):**
-   - `docs/SETUP_AR.md` contains the live `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ENROLL_CODE` (`AEG7K2M9`), and an admin username/password (`MedoAshraf` / `medo12345@@`). Avoid committing real credentials in markdown docs.
-7. **Auth State Cache in `admin_app` Providers (`apps/admin_app/lib/providers.dart`):**
-   - `devicesProvider`, `workspaceProvider`, `filesProvider`, and `auditProvider` do not `ref.watch(authControllerProvider)`, so signing out and signing into a second account in the same process could briefly serve stale cached results until refreshed.
+   - `README.md` updated to match the current caps (3.5 MB per file / 5 MB total inline, `vault_file` up to 12 MB on demand; native fallback decrypts when Flutter is closed).
+   - `docs/adr/0006` still says "No `MANAGE_EXTERNAL_STORAGE`" while the manifest uses it.
+   - `DeviceInfoCollector.collect()` now reports `app_version: '0.2.0'` (matching `pubspec.yaml`).
+6. **Exposed Live Credentials in Docs (`docs/SETUP_AR.md`)** — ✅ fixed:
+   - `docs/SETUP_AR.md` used to contain the live `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ENROLL_CODE`, and an admin username/password. These were replaced with placeholders (also scrubbed from `AI_PROJECT_GUIDE.md`, `README.md`, `docs/COMPLETION_REPORT.md`); the live values now only live in GitHub Actions Secrets / the local build environment. **Rotate the deploy code and the admin password**, since they were committed to a public repository in earlier commits (`f2efa23`, `6ea160b`, `47e7924`).
+7. **Auth State Cache in `admin_app` Providers (`apps/admin_app/lib/providers.dart`)** — ✅ `devicesProvider`, `workspaceProvider`, `filesProvider`, and `auditProvider` now watch the signed-in user so sign-out/sign-in invalidates cached results.
 8. **Unused / Legacy Code Still Present:**
    - `apps/device_app/lib/features/shell/home_shell.dart`
    - `apps/device_app/lib/features/onboarding/permissions_onboarding_screen.dart`
@@ -460,10 +454,10 @@ The following issues were identified through a full inspection of every source f
    - `MainActivity.stopProjection()` in `apps/device_app` is an empty stub for the legacy `com.aegis.device/screen_share` channel.
    - `visual-prototype/index.html` is an unrelated static mockup.
 9. **Minor Manifest & Build Differences:**
-   - `apps/device_app/android/app/src/main/AndroidManifest.xml` declares `SYSTEM_ALERT_WINDOW` twice (lines 31 and 40).
+   - `SYSTEM_ALERT_WINDOW` is now declared once in `apps/device_app/android/app/src/main/AndroidManifest.xml`.
    - `device_app` pins NDK `27.2.12479018` while `admin_app` pins NDK `28.2.13676358`.
    - `SyncService.fallbackVaultMetadata()` exports `imported_at` as epoch milliseconds (`importedSec * 1000L`), whereas `VaultCommandHandler.dart` exports ISO-8601 UTC strings.
-   - `admin_app` `FilesScreen._download()` calls `FilePicker.platform.saveFile(fileName: ...)` without passing `bytes` (on Android SAF, `File(target).writeAsBytes(...)` can fail if `target` is a content URI rather than a filesystem path, whereas `CommandResultScreen` uses `Share.shareXFiles` via temp file).
+   - `admin_app` `FilesScreen._download()` passes `bytes` to `FilePicker.saveFile` and only writes the file on non-Android (iOS share sheet).
 
 ---
 

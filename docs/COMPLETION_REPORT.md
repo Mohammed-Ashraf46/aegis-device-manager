@@ -37,7 +37,7 @@ Date: 2026-12-26
 | SQL migrations + authorization tests | `harness.sql` + all 6 migrations + `rls_test.sql` executed on an embedded PostgreSQL (PGlite) → `RLS_TEST_OK` |
 | `flutter analyze` (Flutter 3.50.4 / Dart 3.14.4) | no errors, no warnings. Only `info`-level `deprecated_member_use` notes: `package:flutter/material.dart` is deprecated in this SDK in favour of `package:material_ui/material_ui.dart` (project-wide, cosmetic) |
 | `flutter test` | all green: domain 19, device_app 19, admin_app 1 → **39/39 passed** |
-| Live backend check | admin sign-in `MedoAshraf` → `medoashraf@aegis.app` OK; workspace `AEG7K2M9` present; `auto_enroll` RPC returns a device id + token; probe device revoked afterwards |
+| Live backend check | admin sign-in with the configured admin account OK; workspace code present; `auto_enroll` RPC returns a device id + token; probe device revoked afterwards |
 | APK build | not run this round (explicitly requested to skip). The APKs in `output/` are from the previous round and are obsolete |
 
 ## What is still needed for a working deployment

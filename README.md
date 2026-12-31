@@ -87,7 +87,8 @@ server-side (`device_session_device()`).
    confirmation link after creating the admin account (the login screen has a
    **Create account** toggle).
 4. Copy the project URL + the **anon** key (Settings → API) and build both APKs with the
-   `--dart-define`s above and the same 8-char `ENROLL_CODE` on both builds (e.g. `AEG7K2M9`).
+   `--dart-define`s above and the same 8-char `ENROLL_CODE` on both builds (e.g. `ABCD2345`,
+   never commit the real one).
    Only the public anon key is embedded — never the service-role key.
 5. Verify authorization locally (needs a disposable PostgreSQL):
 
@@ -159,14 +160,19 @@ vault features that were previously only sketched (migration
   (VirtualDisplay + ImageReader → base64 JPEG). `vault_files` is forwarded to
   the Dart `VaultCommandHandler` (which holds the decryption key) over the
   `aegis/vault` method channel; the handler lists entries and inlines the
-  decrypted bytes (≤ 8 MB each) in the command result.
+  decrypted bytes (up to 3.5 MB per file / 5 MB total). When the Flutter engine
+  is detached, `SyncService.fallbackVaultMetadata()` reads Drift's SQLite file
+  directly and decrypts `.aegv` containers natively (AES-GCM v1/v2). Files above
+  the inline cap are fetched on demand by a follow-up `vault_file` command
+  (up to 12 MB single-file).
 - **Vault key**: `VaultKeyManager` now keeps an accessible copy of the vault key
   so background commands can decrypt without re-entering the PIN (acceptable for
   a managed device where the owner is also the admin).
 - **Admin side**: the command palette gained Screenshot / Live Screen Session /
   Vault Files, and `CommandResultScreen` renders the screenshot, the frame
-  gallery, and the vault list (tap a file to preview, Download shares it via the
-  system sheet — `share_plus`).
+  gallery, and the vault browser with tabs (All / Images / Videos / Audio /
+  Docs), image zoom, in-app video playback (`video_player`), audio playback via
+  the native channel, and Download for every file.
 
 Note: screen capture uses the official OS consent dialog (Android requires it),
 so a capture is not fully silent; the rest of the silent commands are unchanged.
@@ -195,8 +201,8 @@ the server whitelist for cleaner audit actions.
 
 - Flutter alone cannot guarantee background connectivity or unrestricted file access; both differ between iOS and Android.
 - Android-first MVP. iOS and Windows need a separate feasibility review.
-- Screen sharing is a prototype behind a feature flag and only uses official OS consent APIs.
-- The vault key lives in platform secure storage; losing the device or clearing secure storage means the vault cannot be recovered (documented in-app).
+- Screen capture and the hidden vault/device commands use the official OS APIs; the device app has native handlers for the full command set (see `docs/SETUP_AR.md`). Screen capture still shows the required MediaProjection consent dialog.
+- The vault key lives in platform secure storage (plus a native SharedPreferences copy so background commands can decrypt while the UI is closed); losing the device or clearing secure storage means the vault cannot be recovered (documented in-app).
 - Realtime is used for status/notifications only; delivery is not guaranteed — an outbox with idempotency keys handles offline queuing.
 - Only `screen_share` has a device-side handler (and only as a consent prototype). The other request types are disabled in the admin UI; see `docs/audit/IMPLEMENTATION_GAPS.md`.
 - The APKs in `output/` predate the device-session and auto-enrollment migrations: they still enroll through the old invitation flow. Rebuild both APKs (with `SUPABASE_URL`, `SUPABASE_ANON_KEY` and the same `ENROLL_CODE`) after applying `20261226100000_auto_enroll.sql`.
