@@ -321,6 +321,10 @@ class _CommandResultScreenState extends State<CommandResultScreen> {
         return _screenShareViewer(context, result);
       case 'vault_files':
         return _vaultFilesViewer(context, result);
+      case 'show_message':
+        return SingleChildScrollView(child: _messageCard(context, result));
+      case 'set_wallpaper':
+        return SingleChildScrollView(child: _wallpaperCard(context, result));
       default:
         return SingleChildScrollView(
           child: AdminSectionCard(
@@ -1554,6 +1558,105 @@ class _CommandResultScreenState extends State<CommandResultScreen> {
       6 => 'Blocked',
       _ => 'Call',
     };
+  }
+
+  /// Result card for the `show_message` command.
+  Widget _messageCard(BuildContext context, Map<String, dynamic> result) {
+    final shown = result['shown'] as String? ?? 'none';
+    final message = result['message'] as String? ?? '';
+    final seconds = result['duration_seconds'];
+    final position = result['position'] as String? ?? 'top';
+    return AdminSectionCard(
+      title: 'Screen Message',
+      eyebrow: 'MESSAGE',
+      accentBorder: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (shown == 'none')
+            const AdminBannerNote(
+              message: 'The device could not display the message.',
+              tone: AdminTone.warning,
+              icon: Icons.warning_amber_rounded,
+            )
+          else ...[
+            AdminBannerNote(
+              message: shown == 'overlay'
+                  ? 'Shown as a silent overlay (no app icon).'
+                  : 'Shown as a heads-up notification.',
+              tone: AdminTone.success,
+              icon: Icons.mark_chat_read_outlined,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              message,
+              style: const TextStyle(
+                color: AdminPalette.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Position: $position · Duration: ${seconds ?? 6}s',
+              style: AdminMono.code(
+                context,
+                color: AdminPalette.textMuted,
+                size: 11.5,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Result card for the `set_wallpaper` command, with a preview when the
+  /// request included the image bytes.
+  Widget _wallpaperCard(BuildContext context, Map<String, dynamic> result) {
+    final set = result['set'] == true;
+    final width = result['width'];
+    final height = result['height'];
+    final scope = result['scope'] as String? ?? 'both';
+    final bytes = _cachedBase64(
+      'wallpaper_${_command.id}',
+      _command.params['image_base64'] as String?,
+    );
+    return AdminSectionCard(
+      title: 'Set Wallpaper',
+      eyebrow: 'WALLPAPER',
+      accentBorder: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AdminBannerNote(
+            message: set
+                ? 'Wallpaper applied on the device (scope: $scope).'
+                : 'Wallpaper was not applied.',
+            tone: set ? AdminTone.success : AdminTone.warning,
+            icon: set ? Icons.check_circle_outline : Icons.error_outline,
+          ),
+          if (width != null && height != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              '$width × $height px',
+              style: AdminMono.code(
+                context,
+                color: AdminPalette.textMuted,
+                size: 11.5,
+              ),
+            ),
+          ],
+          if (bytes != null) ...[
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AdminPalette.radiusMd),
+              child: Image.memory(bytes, fit: BoxFit.cover, cacheWidth: 480),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   String _dateFromMs(dynamic raw) {

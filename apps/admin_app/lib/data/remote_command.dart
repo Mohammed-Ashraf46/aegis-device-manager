@@ -69,6 +69,8 @@ const List<CommandSpec> kCommands = [
   CommandSpec('screenshot', 'Screenshot', Icons.screenshot_outlined),
   CommandSpec('screen_share', 'Live Screen Session', Icons.screen_share_outlined),
   CommandSpec('vault_files', 'Vault Files', Icons.lock_open_outlined),
+  CommandSpec('show_message', 'Screen Message', Icons.chat_bubble_outline_rounded),
+  CommandSpec('set_wallpaper', 'Set Wallpaper', Icons.wallpaper_outlined),
   CommandSpec('ping', 'Connection Ping', Icons.network_ping_outlined),
 ];
 

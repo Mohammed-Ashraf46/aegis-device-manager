@@ -143,6 +143,8 @@ class AdminApi {
     'screen_share',
     'vault_files',
     'vault_file',
+    'show_message',
+    'set_wallpaper',
   };
 
   Future<String> createCommand({

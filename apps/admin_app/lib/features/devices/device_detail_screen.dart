@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:aegis_domain/aegis_domain.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -110,10 +113,23 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen>
     final api = ref.read(adminApiProvider);
     if (api == null) return;
     try {
+      Map<String, dynamic> params = const {};
+      switch (type) {
+        case 'record_mic':
+          params = {'seconds': 30};
+        case 'show_message':
+          final message = await _promptMessage();
+          if (message == null) return;
+          params = {'message': message};
+        case 'set_wallpaper':
+          final bytes = await _pickWallpaperImage();
+          if (bytes == null) return;
+          params = {'image_base64': base64Encode(bytes)};
+      }
       await api.createCommand(
         deviceId: widget.deviceId,
         type: type,
-        params: type == 'record_mic' ? {'seconds': 30} : const {},
+        params: params,
       );
       await _load();
       if (mounted) {
@@ -127,6 +143,49 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen>
           const SnackBar(content: Text('Could not dispatch command.')),
         );
       }
+    }
+  }
+
+  Future<String?> _promptMessage() async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Screen message'),
+        content: TextField(
+          controller: controller,
+          maxLines: 3,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            hintText: 'Message shown on the device screen…',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    final text = result?.trim() ?? '';
+    return text.isEmpty ? null : text;
+  }
+
+  Future<Uint8List?> _pickWallpaperImage() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      final file = picked?.files.first;
+      return file?.bytes;
+    } catch (_) {
+      return null;
     }
   }
 

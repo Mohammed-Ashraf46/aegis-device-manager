@@ -689,4 +689,43 @@ begin
 end $$;
 
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- 18. new command types (show_message, set_wallpaper) are accepted, and an
+--     unsupported type is still rejected
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111"}', false);
+
+do $$
+declare
+  v_device uuid;
+  v_id uuid;
+begin
+  select id into v_device
+  from public.devices d
+  where d.owner_id = auth.uid() and d.revoked_at is null
+  limit 1;
+  if v_device is null then
+    raise exception 'FAIL 18a: no active device for owner A';
+  end if;
+
+  v_id := public.create_command(v_device, 'show_message', '{"message":"hello"}'::jsonb);
+  if v_id is null then
+    raise exception 'FAIL 18b: show_message not accepted';
+  end if;
+
+  v_id := public.create_command(v_device, 'set_wallpaper', '{"image_base64":"AAA"}'::jsonb);
+  if v_id is null then
+    raise exception 'FAIL 18c: set_wallpaper not accepted';
+  end if;
+
+  begin
+    perform public.create_command(v_device, 'not_a_real_type', '{}'::jsonb);
+    raise exception 'FAIL 18d: unsupported type accepted';
+  exception when raise_exception then
+    null;
+  end;
+end $$;
+
+reset role;
 \echo 'RLS_TEST_OK'
