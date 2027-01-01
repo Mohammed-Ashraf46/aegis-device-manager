@@ -722,7 +722,7 @@ begin
   begin
     perform public.create_command(v_device, 'not_a_real_type', '{}'::jsonb);
     raise exception 'FAIL 18d: unsupported type accepted';
-  exception when raise_exception then
+  exception when sqlstate '22023' then
     null;
   end;
 end $$;
